@@ -1,4 +1,5 @@
 "use client";
+import Journey from "./Journey";
 import dynamic from "next/dynamic";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -8,7 +9,7 @@ import {
   Menu,
   X,
   MapPin,
-  Box,
+  Compass,
   ArrowLeft,
   CalendarDays,
   MoveUpRight,
@@ -40,7 +41,8 @@ export default function Page() {
     [message, M] = useState(""),
     [filter, L] = useState("All"),
     [search, Search] = useState(""),
-    [slide, A] = useState(0);
+    [pano, change] = useState(true),
+    [preview, hover] = useState(0);
   const { me, stock, history } = state;
   const drawer = useRef<HTMLDialogElement>(null);
   function show(v: string) {
@@ -311,100 +313,28 @@ export default function Page() {
   );
   return (
     <main>
-      {header}
+      {scene >= 0 && header}
       {scene < 0 ? (
         <>
-          <section
-            className="hero"
-            style={{
-              backgroundImage:
-                "url(/" + ["hero", "hall", "suite"][slide] + ".webp)",
-            }}
-          >
-            <div className="intro" key={slide}>
-              <small>
-                <span className="dash" />
-                {
-                  [
-                    "1 Minto Road · Dhaka, Bangladesh",
-                    "Arrival · The lobby",
-                    "Accommodation · Classic King",
-                  ][slide]
-                }
-              </small>
-              <h1>
-                {
-                  [
-                    <>
-                      An icon of luxury
-                      <br />
-                      in the heart of <i>Dhaka</i>
-                    </>,
-                    <>
-                      A warm welcome
-                      <br />
-                      on <i>Minto Road</i>
-                    </>,
-                    <>
-                      A quiet retreat
-                      <br />
-                      above the <i>city</i>
-                    </>,
-                  ][slide]
-                }
-              </h1>
-              <p>
-                {
-                  [
-                    "Discover an extraordinary stay through an immersive journey into InterContinental Dhaka.",
-                    copy[1],
-                    copy[2],
-                  ][slide]
-                }
-              </p>
-              <div className="row">
-                <button className="gold" onClick={() => visit(slide)}>
-                  <Box size={20} /> Explore the hotel
-                </button>
-                <button className="line" onClick={() => book()}>
-                  Book your stay <ArrowRight size={17} />
-                </button>
-              </div>
-            </div>
-            <div className="foot">
-              <div className="row">
-                {["Exterior", "Lobby", "Room"].map((n, k) => (
-                  <button
-                    key={n}
-                    className={slide === k ? "selected" : ""}
-                    onClick={() => A(k)}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-              <a
-                href="#discover"
-                onClick={(e) => {
-                  e.preventDefault();
-                  document
-                    .getElementById("discover")
-                    ?.scrollIntoView({ behavior: "smooth" });
-                }}
-              >
-                Discover <ChevronDown size={17} />
-              </a>
-              <span>Concept visualization · Demo bookings</span>
-            </div>
-          </section>
+          <Journey header={header} visit={visit} book={() => book()} />
           <section id="discover">
             <small>STAY AT MINTO ROAD</small>
             <h2>Rooms & suites</h2>
             <div className="split">
-              <img src="/suite.webp" alt="King room concept" />
+              <img
+                key={preview}
+                src={"/card" + (preview + 2) + ".webp"}
+                alt={rooms[preview]}
+              />
               <div>
                 {rooms.map((v, k) => (
-                  <button className="item" key={v} onClick={() => visit(k + 2)}>
+                  <button
+                    className="item"
+                    onMouseEnter={() => hover(k)}
+                    onFocus={() => hover(k)}
+                    key={v}
+                    onClick={() => visit(k + 2)}
+                  >
                     {stock[k]?.name || v}
                     <MoveUpRight />
                   </button>
@@ -421,7 +351,11 @@ export default function Page() {
             <div className="cards">
               {places.slice(7).map((v, k) => (
                 <button key={v} onClick={() => visit(k + 7)}>
-                  <img loading="lazy" src={"/view" + (k + 7) + ".jpg"} alt="" />
+                  <img
+                    loading="lazy"
+                    src={"/card" + (k + 7) + ".webp"}
+                    alt=""
+                  />
                   {v}
                   <MoveUpRight size={17} />
                 </button>
@@ -438,6 +372,8 @@ export default function Page() {
       ) : (
         <Tour
           key={scene}
+          pano={pano}
+          change={change}
           i={scene}
           visit={visit}
           book={book}
@@ -515,6 +451,7 @@ export default function Page() {
               <p>Choose a destination · Conceptual layouts</p>
               {places.map((v, k) => (
                 <button className="item" key={v} onClick={() => visit(k)}>
+                  <img className="thumb" src={"/card" + k + ".webp"} alt="" />
                   {v}
                   <MoveUpRight size={18} />
                 </button>
@@ -526,7 +463,7 @@ export default function Page() {
               <p>Sample rates per night · 2 adults and 1 child per demo room</p>
               {rooms.map((v, k) => (
                 <section key={v}>
-                  <img src={"/view" + (k + 2) + ".jpg"} alt={v} />
+                  <img src={"/card" + (k + 2) + ".webp"} alt={v} />
                   <h3>{stock[k]?.name || v}</h3>
                   <p>{copy[k + 2]}</p>
                   <p>King bed · Workspace · Bathroom · Wi-Fi</p>
@@ -556,6 +493,15 @@ export default function Page() {
           )}
           {panel === "Find a stay" && (
             <form onSubmit={submit}>
+              <div className="stayPreview">
+                <img src={"/card" + (room + 2) + ".webp"} alt="" />
+                <div>
+                  <small>Nightly rate</small>
+                  <strong>
+                    {stock[room]?.open ? money(stock[room].rate) : "—"}
+                  </strong>
+                </div>
+              </div>
               {roomPicker}
               <div className="pair">
                 {["start", "end"].map((v, k) => (

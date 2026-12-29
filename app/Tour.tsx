@@ -1,7 +1,8 @@
 "use client";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Panorama } from "./Panorama";
 import { finish } from "./materials";
-import { useGLTF, Sky } from "@react-three/drei";
+import { useGLTF, Sky, useTexture } from "@react-three/drei";
 import { Suspense, useEffect, useRef, useState, Component } from "react";
 import * as T from "three";
 import gsap from "gsap";
@@ -77,6 +78,16 @@ function spots(i: number): Spot[] {
     ];
   if (i <= 6)
     return [
+      [
+        "Room layout",
+        0.01,
+        13.5 + (l - 4) * 1.5,
+        5.5,
+        0,
+        0,
+        0,
+        "Select Bedroom or a point below to move inside.",
+      ],
       ["Bedroom", x + 1.61, 1.66, 0.52, x, 1.17, -3.55, copy[i]],
       [
         "Bed",
@@ -181,11 +192,27 @@ function Model({
     r: 1,
     door: 0,
   }).current;
+  const environment = useTexture("/pano" + i + ".webp");
+  const [city, rug] = useTexture(["/skyline.webp", "/rug.webp"]);
+  const world = useThree((v) => v.scene);
+  useEffect(() => {
+    const map = environment.clone();
+    map.colorSpace = T.SRGBColorSpace;
+    map.mapping = T.EquirectangularReflectionMapping;
+    map.needsUpdate = true;
+    world.environment = map;
+    world.environmentIntensity = 0.72;
+    invalidate();
+    return () => {
+      world.environment = null;
+      map.dispose();
+    };
+  }, [environment, world]);
   const doors = useRef<T.Group>(null);
   useEffect(() => {
     const el = gl.domElement;
     function walk(e: MouseEvent) {
-      if (!i || enter) return;
+      if (!i || enter || (i >= 2 && i <= 6 && !p)) return;
       const rect = el.getBoundingClientRect(),
         ray = new T.Raycaster();
       ray.setFromCamera(
@@ -221,12 +248,12 @@ function Model({
     }
     el.addEventListener("dblclick", walk);
     return () => el.removeEventListener("dblclick", walk);
-  }, [i, enter]);
+  }, [i, enter, p]);
   const [ready, set] = useState(false);
   useEffect(() => {
     scene.traverse((c) => {
       if (c instanceof T.Mesh) {
-        finish(c.material);
+        finish(c.material, i, city, rug);
         c.castShadow = true;
         c.receiveShadow = true;
       }
@@ -272,7 +299,7 @@ function Model({
     invalidate();
     const tw = gsap.to(state, {
       ...target,
-      duration: ready ? 0.85 : 0,
+      duration: ready ? (state.y > 4 || y > 4 ? 1.6 : 0.9) : 0,
       ease: "power2.inOut",
       onUpdate: invalidate,
       overwrite: true,
@@ -343,7 +370,15 @@ function Model({
       cam.position.set(x, y, z);
       cam.lookAt(cam.position.clone().sub(v));
     }
-    const f = Math.min(100, (cam.aspect < 1 ? 90 : 65) / zoom);
+    const overview = i >= 2 && i <= 6 && y > 3.45;
+    const f = Math.min(
+      106,
+      (overview
+        ? Math.max(55, T.MathUtils.radToDeg(2 * Math.atan(0.53 / cam.aspect)))
+        : cam.aspect < 1
+          ? 82
+          : 63) / zoom,
+    );
     cam.fov = T.MathUtils.lerp(cam.fov, f, 0.28);
     if (Math.abs(f - cam.fov) > 0.1) invalidate();
     cam.updateProjectionMatrix();
@@ -391,14 +426,14 @@ function Model({
             distance={2.8}
           />
         ))}
-      <hemisphereLight args={[0xfff3df, 0xc2a389, i === 0 ? 1.32 : 1.06]} />
+      <hemisphereLight args={[0xfff3df, 0xc2a389, i === 0 ? 0.82 : 0.56]} />
       <directionalLight
         position={[12, 23, 18]}
-        intensity={i === 0 ? 2.25 : 1.05}
+        intensity={i === 0 ? 2.05 : 0.55}
         castShadow={[0, 7, 11].includes(i)}
         shadow-bias={-0.0002}
         shadow-normalBias={0.04}
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-38}
         shadow-camera-right={38}
         shadow-camera-top={38}
@@ -409,7 +444,7 @@ function Model({
         [1, -1].map((k) => (
           <pointLight
             castShadow={k === -1 && ![7, 11].includes(i)}
-            shadow-mapSize={[512, 512]}
+            shadow-mapSize={[1024, 1024]}
             shadow-normalBias={0.025}
             shadow-bias={-0.0008}
             key={k}
@@ -425,7 +460,11 @@ function Model({
             <group key={k} position={[k, 1.56, 0.45]}>
               <mesh>
                 <boxGeometry args={[2, 3, 0.09]} />
-                <meshStandardMaterial color="#32505b" />
+                <meshStandardMaterial
+                  color="#455961"
+                  metalness={0.72}
+                  roughness={0.15}
+                />
               </mesh>
               <mesh position={[-k * 0.84, 0, 0.1]}>
                 <boxGeometry args={[0.05, 1.37, 0.08]} />
@@ -438,12 +477,14 @@ function Model({
     </>
   );
 }
-export default function Tour({ i, visit, book, menu }: any) {
+export default function Tour({ i, visit, book, menu, pano, change }: any) {
   const [p, set] = useState(0),
     [zoom, Z] = useState(1),
     [reset, R] = useState(0),
     [enter, E] = useState(false),
     [help, H] = useState(false);
+  const [detail, showDetail] = useState(false);
+  const photo = detail && pano && i <= 2;
   const list = spots(i);
   const marker = useRef<HTMLButtonElement>(null),
     [loaded, onLoad] = useState(false);
@@ -453,7 +494,7 @@ export default function Tour({ i, visit, book, menu }: any) {
 
   const select = (k: number) => {
     if (k < 0) {
-      if (!loaded) visit(1);
+      if (pano || !loaded) visit(1);
       else E(true);
       return;
     }
@@ -464,7 +505,7 @@ export default function Tour({ i, visit, book, menu }: any) {
   const fallback = (
     <div
       className="still"
-      style={{ backgroundImage: "url(/view" + i + ".jpg)" }}
+      style={{ backgroundImage: "url(/card" + i + ".webp)" }}
     >
       <span>Still view · 3D unavailable</span>
     </div>
@@ -472,32 +513,56 @@ export default function Tour({ i, visit, book, menu }: any) {
   return (
     <div
       className={"tour " + (enter ? "arriving" : "")}
+      style={{ backgroundImage: "url(/card" + i + ".webp)" }}
       onWheel={(e) =>
         Z((v) => T.MathUtils.clamp(v - e.deltaY * 0.001, 0.8, 2.1))
       }
     >
-      {webgl ? (
-        <Guard fallback={fallback}>
+      {photo ? (
+        <img
+          className="detailPhoto"
+          alt={places[i] + " architectural concept"}
+          style={{ transform: "scale(" + Math.max(1, zoom) + ")" }}
+          src={"/" + ["hero", "hall", "suite"][i] + ".webp"}
+        />
+      ) : webgl ? (
+        <Guard key={String(pano)} fallback={fallback}>
           <Canvas
             frameloop="demand"
             shadows
-            dpr={[1, 1.5]}
+            dpr={[1, 2]}
             fallback={fallback}
             camera={{ near: 0.035, far: 500 }}
           >
-            <color attach="background" args={["#94bfd6"]} />
+            <color attach="background" args={["#102025"]} />
             <Suspense fallback={null}>
-              <Model
-                {...{ i, p, zoom, reset, enter, visit, select, marker, onLoad }}
-              />
+              {pano ? (
+                <Panorama {...{ i, zoom, reset, onLoad }} />
+              ) : (
+                <Model
+                  {...{
+                    i,
+                    p,
+                    zoom,
+                    reset,
+                    enter,
+                    visit,
+                    select,
+                    marker,
+                    onLoad,
+                  }}
+                />
+              )}
             </Suspense>
           </Canvas>
         </Guard>
       ) : (
         fallback
       )}
-      {webgl && !loaded && <div className="loading">Loading 3D…</div>}
-      {loaded && !enter && (i < 2 || (i < 7 && !p)) && (
+      {!photo && webgl && !loaded && (
+        <div className="loading">Preparing view…</div>
+      )}
+      {!pano && loaded && !enter && (i < 2 || (i < 7 && !p)) && (
         <button
           ref={marker}
           className={i < 2 ? "spot" : "pin"}
@@ -513,6 +578,38 @@ export default function Tour({ i, visit, book, menu }: any) {
             "+"
           )}
         </button>
+      )}
+      {webgl && !enter && (
+        <div className="switcher">
+          {i <= 2 && (
+            <button
+              aria-pressed={photo}
+              onClick={() => {
+                select(0);
+                change(true);
+                showDetail(true);
+              }}
+            >
+              Photo
+            </button>
+          )}
+          {["360° view", "Walk 3D"].map((label, j) => (
+            <button
+              key={label}
+              aria-pressed={!photo && pano === (j === 0)}
+              onClick={() => {
+                showDetail(false);
+                if (photo || pano !== (j === 0)) {
+                  onLoad(false);
+                  select(0);
+                  change(j === 0);
+                }
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       )}
       <div className="tools">
         {[
@@ -534,25 +631,56 @@ export default function Tour({ i, visit, book, menu }: any) {
           </button>
         ))}
       </div>
-      <div className="hud">
-        <small>3D VISUALIZATION · {places[i]}</small>
-        <h2>{list[p][0]}</h2>
-        <p>
-          {help
-            ? "Drag to look around. Double-click an open floor to move inside. Use + or − to zoom."
-            : list[p][7]}
-        </p>
-        <div className="rail">
-          {list.map(([name], k) => (
-            <button
-              className={k === p ? "active" : ""}
-              key={name}
-              onClick={() => select(k)}
-            >
-              {name}
-            </button>
-          ))}
+      {pano && (
+        <div className="nextArea">
+          {[-1, 1].map((dir) => {
+            const k = (i + dir + places.length) % places.length;
+            return (
+              <button
+                key={dir}
+                title={places[k]}
+                aria-label={"Go to " + places[k]}
+                onClick={() => visit(k)}
+              >
+                {dir === 1 ? "→" : "←"}
+              </button>
+            );
+          })}
         </div>
+      )}
+      <div className="hud">
+        <small>
+          {photo
+            ? "ARCHITECTURAL CONCEPT"
+            : pano
+              ? "360° CONCEPT  /  " + String(i + 1).padStart(2, "0") + " OF 13"
+              : "3D MODEL · " + places[i]}
+        </small>
+        <h2>{pano ? places[i] : list[p][0]}</h2>
+        <p>
+          {photo
+            ? "Use + to inspect details or choose Walk 3D to move inside."
+            : pano
+              ? help
+                ? "Drag in any direction. Use + or − to zoom. Choose Walk 3D to move between viewpoints."
+                : "Drag to look around · Scroll or tap + to zoom"
+              : help
+                ? "Drag to look around. Double-click an open floor to move inside. Use + or − to zoom."
+                : list[p][7]}
+        </p>
+        {!pano && (
+          <div className="rail">
+            {list.map(([name], k) => (
+              <button
+                className={k === p ? "active" : ""}
+                key={name}
+                onClick={() => select(k)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row">
           <button className="line" onClick={menu}>
             All areas

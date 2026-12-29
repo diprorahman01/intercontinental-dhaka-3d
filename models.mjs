@@ -35,6 +35,45 @@ function b(x, y, z, w, h, d, c, r = 0, a = 0) {
     a,
   );
 }
+// Rounded, subdivided fabric. The edge falloff lets the quilt fold over the mattress.
+function textile(x, y, z, w, h, d, color, kind, angle = 0) {
+  const pillow = kind === "pillow",
+    runner = kind === "runner";
+  const g = new T.BoxGeometry(w, h, d, pillow ? 30 : 90, 8, pillow ? 15 : 44);
+  const pos = g.attributes.position;
+  const radius = Math.min(h * 0.46, d * 0.42, 0.091);
+  const bounds = new T.Vector3(w / 2 - radius, h / 2 - radius, d / 2 - radius);
+  const low = bounds.clone().negate();
+  for (let i = 0; i < pos.count; i++) {
+    const raw = new T.Vector3().fromBufferAttribute(pos, i);
+    const q = raw.clone().clamp(low, bounds);
+    const v = raw.sub(q).normalize().multiplyScalar(radius).add(q);
+    const a = v.x,
+      b = v.z + z,
+      u = (2 * a) / w,
+      t = (2 * v.z) / d;
+    const crease =
+      0.006 * Math.sin(26 * a + 3 * Math.sin(b * 5)) +
+      0.004 * Math.sin(37 * b + 8 * a) +
+      0.009 * Math.sin(9 * a + 7 * b);
+    if (pillow) {
+      v.y *= 1 - 0.31 * (u * u + t * t);
+      v.z *= 1 - 0.26 * u * u;
+      v.z += crease * 0.7;
+      v.y += crease;
+    } else {
+      v.y +=
+        crease +
+        0.012 * Math.cos(4 * a + b * 3) -
+        0.33 * Math.pow(Math.abs(u), 13);
+      if (!runner) v.y -= 0.29 * Math.pow(Math.max(0, t), 9);
+      v.x += crease * Math.abs(u);
+    }
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  add(g, x, y, z, color, angle);
+}
 function cyl(x, y, z, r, h, c, top = r) {
   add(new T.CylinderGeometry(top, r, h, 20), x, y, z, c);
 }
@@ -109,7 +148,7 @@ function table(x, z, r = 0.6) {
 function chandelier(x, z, y) {
   cyl(x, y + 0.45, z, 0.025, 0.9, gold);
   for (let k = 1; k <= 3; k++) {
-    cyl(x, y - 0.23 + k * 0.14, z, k * 0.28, 0.08, gold);
+    add(new T.TorusGeometry(k * 0.27, 0.023, 8, 48), x, y - 0.23 + k * 0.14, z, gold, 0, 0, Math.PI / 2);
     for (let i = 0; i < 24; i++)
       cyl(
         x + k * 0.27 * Math.cos((i * Math.PI) / 12),
@@ -123,7 +162,8 @@ function chandelier(x, z, y) {
 }
 function shell(w, d, h, out = false) {
   b(0, -0.12, 0, w, 0.24, d, out ? 0xb9a587 : cream);
-  if (out) {skyline();
+  if (out) {
+    skyline();
     for (let i = -8; i <= 8; i += 4) for (let s of [-1, 1]) palm(i, s * 9);
     return;
   }
@@ -146,22 +186,52 @@ function shell(w, d, h, out = false) {
   }
   for (let i = 0; i < w; i++) b(i - w / 2, 0.001, 0, 0.015, 0.003, d, 0x897969);
 }
-function skyline(){
- for(let n=0;n<92;n++){
- const a=n*2.4,r=58+n%13,h=3+((n*37)%17)
- b(r*Math.cos(a),h/2,r*Math.sin(a),4+n%5,h,5,[0x817e71,0x878e90,0xbab3a1][n%3])
- for(let k=1;k<h;k+=2)b(r*Math.cos(a),k,r*Math.sin(a),4.12+n%5,.44,5.1,0x52606b)
- }
+function skyline() {
+  for (let n = 0; n < 92; n++) {
+    const a = n * 2.4,
+      r = 58 + (n % 13),
+      h = 3 + ((n * 37) % 17);
+    b(
+      r * Math.cos(a),
+      h / 2,
+      r * Math.sin(a),
+      4 + (n % 5),
+      h,
+      5,
+      [0x817e71, 0x878e90, 0xbab3a1][n % 3],
+    );
+    for (let k = 1; k < h; k += 2)
+      b(
+        r * Math.cos(a),
+        k,
+        r * Math.sin(a),
+        4.12 + (n % 5),
+        0.44,
+        5.1,
+        0x52606b,
+      );
+  }
 }
 function exterior() {
- skyline()
- for(let s of [-1,1])for(let j=0;j<18;j++){
- const x=s*(9+j*1.48)
- b(x,.24,9.57,1.49,.48,.75,cream)
- for(let k=0;k<4;k++)ball(x-.52+.35*k,.72,9.57,.36,.37,.32,[0x47673b,0x345e39,0x6a8535][(j+k)%3])
- b(x,.32,9.96,1.25,.047,.04,light)
- }
- for(let j=0;j<28;j++)b(j*2.4-32,.006,15,.018,.006,12.9,0x47423b)
+  skyline();
+  for (let s of [-1, 1])
+    for (let j = 0; j < 18; j++) {
+      const x = s * (9 + j * 1.48);
+      b(x, 0.24, 9.57, 1.49, 0.48, 0.75, cream);
+      for (let k = 0; k < 4; k++)
+        ball(
+          x - 0.52 + 0.35 * k,
+          0.72,
+          9.57,
+          0.36,
+          0.37,
+          0.32,
+          [0x47673b, 0x345e39, 0x6a8535][(j + k) % 3],
+        );
+      b(x, 0.32, 9.96, 1.25, 0.047, 0.04, light);
+    }
+  for (let j = 0; j < 28; j++)
+    b(j * 2.4 - 32, 0.006, 15, 0.018, 0.006, 12.9, 0x47423b);
 
   b(0, -0.25, 0, 155, 0.45, 155, 0x456443);
   b(0, -0.04, 15, 68, 0.08, 13, 0x676566);
@@ -225,10 +295,6 @@ function room(i) {
     l = w / 2;
   shell(w, 10, 3.45);
   b(0, 0.016, -1, w - 0.4, 0.026, 7.5, 0x79594b);
-  for (let j = -7; j <= 4; j++)
-    for (let k = -5; k <= 5; k++)
-      if (Math.abs(k * 0.65) < l - 0.4)
-        b(k * 0.65, 0.034, j * 0.58, 0.23, 0.01, 0.23, 0xad8d67, 0, 0.785);
   const x = i > 4 ? -2 : -0.55;
   b(x, 1.55, -4.82, 4.5, 3.1, 0.19, wood);
   b(x, 1.64, -4.69, 2.86, 2.46, 0.08, light);
@@ -241,16 +307,16 @@ function room(i) {
         0.527,
         0.517,
         0.16,
-        0xd2ad7d,
+        0xbca387,
         0.045,
       );
   b(x, 0.28, -3.25, 2.45, 0.48, 2.68, wood, 0.08);
   b(x, 0.62, -3.25, 2.47, 0.38, 2.65, white, 0.14);
-  b(x, 0.78, -2.99, 2.56, 0.27, 2.14, white, 0.12);
-  b(x, 0.92, -2.33, 2.59, 0.08, 0.65, accent, 0.035);
+  textile(x, 0.812, -2.99, 2.77, 0.2, 2.4, white, "quilt");
+  textile(x, 0.94, -2.45, 2.78, 0.052, 0.61, accent, "runner");
   for (let s of [-1, 1]) {
     for (let j = 0; j < 2; j++)
-      b(
+      textile(
         x + s * 0.56,
         1.04 + j * 0.17,
         -4.06 - j * 0.19,
@@ -258,7 +324,8 @@ function room(i) {
         0.28,
         0.63,
         white,
-        0.13,
+        "pillow",
+        s * 0.06,
       );
     b(x + s * 1.7, 0.36, -4.13, 0.8, 0.68, 0.74, wood, 0.04);
     lamp(x + s * 1.7, -4.13, 0.7);
@@ -313,23 +380,43 @@ function room(i) {
   b(-l + 0.42, 1.46, -0.1, 0.78, 2.92, 2.2, wood);
   for (let z of [-0.2, 0]) b(-l + 0.84, 1.48, z, 0.06, 0.62, 0.045, gold);
   plant(l - 0.63, 4.32);
- // Decorative cushions, stitched runner, reading lights and bedside drawers.
- for(let side of [-1,1]){
- b(x+side*.41,1.21,-3.63,.71,.54,.21,accent,.1,side*.1)
- b(x+side*.41,1.21,-3.51,.18,.16,.02,gold,.01)
- for(let h of [.25,.5]){
- b(x+side*1.7,h,-3.752,.73,.22,.03,0x714737,.012)
- b(x+side*1.7,h,-3.722,.22,.024,.04,gold)
- }
- for(let j=0;j<4;j++)b(x,.966,-2.33+side*(.195+j*.026),2.55,.01,.009,gold)
- }
- for(let j=0;j<16;j++)b(-l+.105,1.65,-3.72+j*.13,.035,2.96,.035,wood)
- b(-l+.15,1.84,-2.77,.08,1.39,1.23,gold)
- b(-l+.2,1.84,-2.77,.05,1.31,1.15,cream)
- for(let j=0;j<7;j++)ball(-l+.25,1.77+.21*Math.sin(j),-3.21+j*.14,.025,.27,.095,j%2?accent:gold)
- for(let j=0;j<3;j++)cyl(-l+3.13+j*.1,1.1,4.56,.043,.21,green)
- 
-  chandelier(x, -0.24, 2.77);
+  // Decorative cushions, stitched runner, reading lights and bedside drawers.
+  for (let side of [-1, 1]) {
+    textile(
+      x + side * 0.41,
+      1.21,
+      -3.63,
+      0.71,
+      0.54,
+      0.23,
+      accent,
+      "pillow",
+      side * 0.1,
+    );
+
+    for (let h of [0.25, 0.5]) {
+      b(x + side * 1.7, h, -3.752, 0.73, 0.22, 0.03, 0x714737, 0.012);
+      b(x + side * 1.7, h, -3.722, 0.22, 0.024, 0.04, gold);
+    }
+  }
+  for (let j = 0; j < 16; j++)
+    b(-l + 0.105, 1.65, -3.72 + j * 0.13, 0.035, 2.96, 0.035, wood);
+  b(-l + 0.15, 1.84, -2.77, 0.08, 1.39, 1.23, gold);
+  b(-l + 0.2, 1.84, -2.77, 0.05, 1.31, 1.15, cream);
+  for (let j = 0; j < 7; j++)
+    ball(
+      -l + 0.25,
+      1.77 + 0.21 * Math.sin(j),
+      -3.21 + j * 0.14,
+      0.025,
+      0.27,
+      0.095,
+      j % 2 ? accent : gold,
+    );
+  for (let j = 0; j < 3; j++)
+    cyl(-l + 3.13 + j * 0.1, 1.1, 4.56, 0.043, 0.21, green);
+
+  chandelier(x, -0.85, 3.10);
 }
 function venue(i) {
   shell(20, 20, 6, i === 7 || i === 11);
@@ -442,7 +529,7 @@ for (let i = 0; i < 13; i++) {
   groups = {};
   scene = new T.Scene();
   accent =
-    [green, 0x933f29, 0x254a49, 0x9e552f, 0x354a69, 0x743b3b, 0x153e36][i] ||
+    [green, 0x933f29, 0x80624b, 0x24565a, 0x786554, 0x73504b, 0x304544][i] ||
     green;
   if (!i) exterior();
   else if (i >= 2 && i <= 6) room(i);
